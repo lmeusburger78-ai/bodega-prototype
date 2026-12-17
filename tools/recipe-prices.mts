@@ -15,7 +15,7 @@ const out = data.recipes.map(r => {
     missing: p.missing, // ingredients without a price, to show on the card and put on the list with a comment
     lines: p.lines.map(l => ({ productKey: l.ingredient.productKey, name: l.ingredient.name, status: l.status, cost: l.cost, buyCost: l.buyCost,
       article: l.article && { retailer: l.article.retailer, name: l.article.name, pack: l.article.pack, price: l.article.price, source: l.article.source },
-      reason: l.reason, comment: l.comment })),
+      reason: l.reason, comment: l.comment, note: l.note })),
   }
 })
 writeFileSync(`data/recipe-prices/${date}.json`, JSON.stringify({ date, recipes: out }))

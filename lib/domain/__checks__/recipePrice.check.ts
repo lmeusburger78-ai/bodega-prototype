@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types lib/domain/__checks__/recipePrice.check.ts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { priceRecipe, priceLabel, candidates, needOf, NOT_FOUND_COMMENT } from '../recipePrice.ts'
+import { priceRecipe, priceLabel, candidates, needOf, NOT_FOUND_COMMENT, UNIT_COMMENT } from '../recipePrice.ts'
 import { suggestRecipes, type RecipeData } from '../recipes.ts'
 import type { Observation } from '../history.ts'
 
@@ -39,7 +39,8 @@ const p = priceRecipe(r01, 4, data, [ob('Ja! Natürlich Bio-Hokkaido-Kürbis', 1
 const kuerbis = p.lines.find(l => l.ingredient.productKey === 'pumpkin-hokkaido')!
 assert.equal(kuerbis.status, 'priced'); assert.equal(kuerbis.cost, 2.18) // 1 kg × 2,18
 assert.equal(p.label, 'ab'); assert.ok(p.missing.length > 0)
-assert.equal(p.lines.find(l => l.status === 'missing')!.comment, NOT_FOUND_COMMENT)
+assert.equal(p.lines.find(l => l.status === 'missing' && l.reason!.startsWith('kein'))!.comment, NOT_FOUND_COMMENT)
+assert.equal(p.lines.find(l => l.status === 'missing' && l.reason!.startsWith('Einheit'))!.comment, UNIT_COMMENT)
 assert.equal(p.lines.find(l => l.ingredient.productKey === 'salt')!.status, 'pantry') // not counted as missing
 assert.match(priceLabel(p), /^ab €/)
 // 8 servings use twice the pumpkin
@@ -56,6 +57,13 @@ const later = { ...ob('Hokkaido Kürbis', 1, 'kg', 0.99), promoFrom: '2026-11-26
 const normal = ob('Hokkaido Kürbis', 1, 'kg', 2.18)
 const pumpkin = (day: string) => priceRecipe(r01, 4, data, [later, normal], day).lines.find(l => l.ingredient.productKey === 'pumpkin-hokkaido')!.cost
 assert.equal(pumpkin('2026-11-20'), 2.18); assert.equal(pumpkin('2026-11-27'), 0.99); assert.equal(pumpkin('2026-12-03'), 2.18)
+
+// sold by weight, counted in pieces: an estimated piece weight, marked as an estimate
+const onion = priceRecipe(r01, 4, data, [ob('Zwiebel', 1, 'kg', 1.19)]).lines.find(l => l.ingredient.productKey === 'onion')!
+assert.equal(onion.status, 'priced'); assert.equal(onion.cost, 0.14); assert.match(onion.note!, /≈ 120 g/) // 1 piece × 120 g × 1,19 €/kg
+// a piece offer wins over the estimate
+const piece = priceRecipe(r01, 4, data, [ob('Zwiebel', 1, 'stk', 0.3), ob('Zwiebel', 1, 'kg', 1.19)]).lines.find(l => l.ingredient.productKey === 'onion')!
+assert.equal(piece.note, undefined); assert.equal(piece.cost, 0.3)
 
 // suggestions: staples do not count, main ingredient counts double, max three with the top score
 const s = suggestRecipes(data, ['pumpkin-hokkaido', 'salt'])

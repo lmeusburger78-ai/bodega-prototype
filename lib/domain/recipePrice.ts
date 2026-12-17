@@ -21,6 +21,8 @@ import type { Ingredient, Recipe, CatalogItem, RecipeData } from './recipes.ts'
 import { fold, stem, buildLexicon, profile } from '../match/match.ts'
 
 export const NOT_FOUND_COMMENT = 'Nicht im Sortiment gefunden · Im Bioladen fragen'
+/** The product may well exist; only the amount (spoons, bunches, sprigs) cannot be converted safely. */
+export const UNIT_COMMENT = 'Preis nicht berechenbar (Menge) · Im Markt prüfen'
 
 export type LineStatus = 'priced' | 'missing' | 'pantry'
 export type PricedLine = {
@@ -31,6 +33,8 @@ export type PricedLine = {
   /** whole packs the shopper has to buy */
   buyCost?: number
   article?: Observation
+  /** an estimate was used: "1 Stück Zwiebel ≈ 120 g" */
+  note?: string
   /** why there is no price, or the shopping-list comment */
   reason?: string
   comment?: string
@@ -61,6 +65,19 @@ export function needOf(qty: number | null, unit: string): { value: number; dim: 
     default: return null // tbsp, tsp, pinch, bunch, sprig, pack: depend on the product
   }
 }
+
+/**
+ * Typical weight of one piece, in grams, for produce that is sold by weight. Used only when no
+ * offer is sold per piece. Estimates (the same order of magnitude as blackbox-app's table), and the
+ * line says so. A garlic clove is 5 g.
+ */
+export const PIECE_G: Record<string, number> = {
+  onion: 120, 'red-onion': 120, 'onion-red': 120, shallots: 30, garlic: 50, potato: 150, 'potato-waxy': 150, 'potato-floury': 150,
+  carrot: 100, carrots: 100, tomato: 100, tomatoes: 100, cucumber: 400, zucchini: 250, eggplant: 300, leek: 250,
+  'bell-pepper-red': 180, 'bell-pepper-green': 180, 'pepper-red': 180, lemon: 120, lime: 70, orange: 200, apples: 180, avocado: 200,
+  mango: 350, broccoli: 400, cauliflower: 800, celeriac: 700, 'sweet-potato': 300, 'spring-onions': 20, parsnips: 150, pomegranate: 300,
+}
+const CLOVE_G = 5
 
 const words = (s: string) => fold(s).split(' ').filter(Boolean).map(stem)
 
@@ -154,15 +171,22 @@ export function priceRecipe(recipe: Recipe, servings: number, data: RecipeData, 
     const item = cat.get(ing.productKey)
     if (ing.optional) continue
     if (!item || item.pantryStaple || ing.qty == null) { lines.push({ ingredient: ing, status: 'pantry', reason: 'Vorrat' }); continue }
-    const need = needOf(ing.qty * f, ing.unit)
-    const missing = (reason: string): PricedLine => ({ ingredient: ing, status: 'missing', reason, comment: NOT_FOUND_COMMENT })
+    let need = needOf(ing.qty * f, ing.unit)
+    const missing = (reason: string): PricedLine => ({ ingredient: ing, status: 'missing', reason, comment: reason.startsWith('Einheit') ? UNIT_COMMENT : NOT_FOUND_COMMENT })
     if (!need) { lines.push(missing(`Einheit „${ing.unit}“ nicht sicher umrechenbar`)); continue }
-    const c = candidates(item, offers, need.dim, data.ingredientCatalog)
+    let c = candidates(item, offers, need.dim, data.ingredientCatalog)
+    let note: string | undefined
+    if (!c.length && need.dim === 'stk' && item.group === 'Fruit & Veg' && (PIECE_G[ing.productKey] || ing.unit === 'clove')) {
+      // sold by weight, the recipe counts pieces: convert with a typical piece weight and say so
+      const g = ing.unit === 'clove' ? CLOVE_G : PIECE_G[ing.productKey]
+      const kg = candidates(item, offers, 'kg', data.ingredientCatalog)
+      if (kg.length) { c = kg; need = { value: (ing.qty * f * g) / 1000, dim: 'kg' }; note = `Stückgewicht geschätzt: 1 ${ing.unit === 'clove' ? 'Zehe' : 'Stück'} ≈ ${g} g` }
+    }
     if (!c.length) { lines.push(missing(`kein ${need.dim === 'kg' ? 'Gewicht' : need.dim === 'l' ? 'Volumen' : 'Stück'}-Angebot gefunden`)); continue }
     const best = c.reduce((a, b) => (unitPrice(b) < unitPrice(a) ? b : a))
     const cost = need.value * unitPrice(best)
     const packs = Math.max(1, Math.ceil(need.value / best.pack.value - 1e-9))
-    lines.push({ ingredient: ing, status: 'priced', cost: round(cost), buyCost: round(packs * best.price), article: best })
+    lines.push({ ingredient: ing, status: 'priced', cost: round(cost), buyCost: round(packs * best.price), article: best, ...(note ? { note } : {}) })
   }
   const priced = lines.filter(l => l.status === 'priced')
   const pricedTotal = round(priced.reduce((s, l) => s + l.cost!, 0))

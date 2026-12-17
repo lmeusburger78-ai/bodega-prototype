@@ -278,8 +278,9 @@ was die Filialseite selbst beim Laden abruft (`tools/stores-dm.mts`), 376 Seiten
 `data/recipe-prices/2026-11-20.json`, erzeugt mit `tools/recipe-prices.mts`.
 Aktionen zählen nur an ihren Tagen (`validOn`): Eine Penny-Aktion ab 26.11. wird heute nicht eingerechnet.
 
-- 331 Rezepte, davon 211 mit mindestens einem Preis, **1 vollständig** bepreist.
-- 304 von 2.187 Zutaten (14 %, ohne Vorrat) haben einen Preis. Gründe für fehlende: kein Stückangebot
+- 331 Rezepte, davon 299 mit mindestens einem Preis, **3 vollständig** bepreist.
+- 697 von 2.187 Zutaten (32 %, ohne Vorrat) haben einen Preis. 393 Zeilen davon mit geschätztem Stückgewicht
+  (13 Zutaten, z. B. 1 Zwiebel ≈ 120 g, 1 Knoblauchzehe ≈ 5 g), im Datensatz als `note` gekennzeichnet. Gründe für fehlende: kein Stückangebot
   (698), kein Gewichtsangebot (531), kein Volumenangebot (146), Einheit nicht sicher umrechenbar
   (467: Esslöffel, Bund, Zweig …).
 - **Der Anteil ist klein, weil nur ein Ausschnitt der Kategorien von 5 Ketten geladen ist.** Mit dem
